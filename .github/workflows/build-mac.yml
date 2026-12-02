@@ -84,6 +84,9 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || contains(inputs.jobs, 'mac') }}
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
 
@@ -163,7 +166,17 @@ jobs:
             "Installazione completata." /tmp/out/inst.wav | tee /tmp/out/inst.txt
           grep -q "Motore: Kokoro" /tmp/out/inst.txt
 
+      - name: Pubblica il .pkg nella pagina di download (Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(grep -Eo 'project\(Vocalis VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Vocalis ($TAG)" --notes "Installer di Vocalis."
+          for i in 1 2 3; do gh release upload "$TAG" dist/*.pkg -R "$GITHUB_REPOSITORY" --clobber && break; sleep 20; done
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Vocalis-macOS
           path: dist/*.pkg
